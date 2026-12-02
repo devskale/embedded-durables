@@ -1,0 +1,8 @@
+{
+  "skills": [
+    "skills"
+  ],
+  "packages": [
+    "git:github.com/devskale/skale-skills"
+  ]
+}

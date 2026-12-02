@@ -75,3 +75,16 @@ Dieses Repo konsolidiert (Stand 2025-12): `~/code/embeddings/durables/`
 (Recherche, Specs, PV-Pipeline), `~/code/embeddings/esp32s/` (KiCad, Firmware)
 und `~/code/embeddeds/` (Tooling-Evaluationen). Alte Pfade sind Quellen,
 nicht mehr Arbeitsverzeichnis.
+
+## Recherche-Workflow (Skills)
+
+Das Repo definiert den HW-Entwicklungs-Flow als **Projekt-Skills** (`.pi/skills/`):
+
+| Skill | Wann | Was |
+|-------|------|-----|
+| `hw-research` | Vor jeder Design-Entscheidung | Datasheet → App Notes → Referenz-PCBs → YouTube → Web → Inventur. Nutzt die skale-skills (`fetch-url`, `web-search`, `youtube`, `vtd`, `pdf2mark`) |
+| `prd-build` | Nach der Inventur | Interaktive PRD-Session: Lücken-Liste L1…Ln als Agenda, eine Frage pro Nachricht, Entscheidungen → PRD + ADRs |
+
+Der Flow: **hw-research → Inventur (Lücken) → prd-build → Schematic → Layout →
+Produktion** — jeder Schritt hat sein Verify-Gate. Das ist der Referenz-Teil
+des Repos: der Prozess ist so abgebildet, dass ein Agent ihm folgen kann.
