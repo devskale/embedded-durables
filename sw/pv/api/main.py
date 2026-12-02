@@ -24,7 +24,7 @@ import schaetzung as sch          # noqa: E402
 import standorte                  # noqa: E402
 import vorhersage as vh           # noqa: E402
 
-DB_DSN = "dbname=energie user=energie password=REDACTED-DB-PASS host=/var/run/postgresql port=9043"
+DB_DSN = os.environ.get("ENERGIE_DB_DSN", "dbname=energie user=energie host=/var/run/postgresql port=9043")  # Passwort via ENV, nie committen
 JAHR_DEFAULT = 2026
 JAHR_OK = (2026, 2027)
 CACHE_MAX_MIN = 60                # Open-Meteo-Cache-Frische
