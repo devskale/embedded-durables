@@ -1,0 +1,5 @@
+# Lokale Device-Config — KOPIEREN zu config_local.py und ausfüllen.
+# config_local.py steht in .gitignore und wird NIE committet.
+WIFI_SSID = "dein-ssid"
+WIFI_PASS = "dein-pass"
+WEBREPL_PASS = "1234"  # 4-9 chars
