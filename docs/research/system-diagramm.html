@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar-Box System — ESP32-C3 SuperMini Node</title>
+<style>
+  :root, body[data-skin="blueprint"]{
+    --paper:#f1f3f2; --card:#fbfcfc; --soft:#e6eae8;
+    --ink:#1e2b28;   --muted:#5f7370; --line:#c9d4d0;
+    --cat-1:#0e7490; --cat-2:#155e75; --cat-3:#b45309;
+    --ok:#1a7f4b; --warn:#b45309; --bad:#c0262d;
+    --radius:2px;  --shadow:none;
+  }
+  body[data-skin="blueprint"] .card{ border-style:dashed; border-color:#b7c6c0 }
+  body[data-skin="blueprint"] .kicker{ color:var(--cat-1) }
+  *{ box-sizing:border-box }
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font:15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding:56px 24px 80px;
+  }
+  .wrap{ max-width:960px; margin:0 auto }
+  ::selection{ background:var(--cat-1); color:var(--paper) }
+  h1{ font-size:clamp(30px, 5vw, 40px); line-height:1.08; letter-spacing:-.025em;
+      font-weight:800; margin:10px 0 10px }
+  h2{ font-size:13px; font-weight:700; letter-spacing:.02em; margin:48px 0 14px;
+      display:flex; align-items:baseline; gap:10px;
+      border-top:2px solid var(--ink); padding-top:12px }
+  h2 .idx{ font-family:ui-monospace, Menlo, monospace; font-size:12px;
+           font-weight:700; color:var(--cat-1) }
+  h3{ font-size:15px; font-weight:700; margin:0 0 6px }
+  .sub{ color:var(--muted); font-size:16px; line-height:1.5; max-width:60ch; margin:0 }
+  .kicker{ font-family:ui-monospace, Menlo, monospace; font-size:11.5px; font-weight:700;
+           letter-spacing:.14em; text-transform:uppercase; color:var(--cat-1) }
+  .small{ font-size:12.5px } small{ font-size:12.5px }
+  code{ font-family:ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:.9em;
+        background:var(--soft); border-radius:4px; padding:.1em .35em }
+  .val{ font-weight:750; font-variant-numeric:tabular-nums }
+  header{ margin-bottom:8px }
+  header::after{ content:""; display:block; height:3px; background:var(--ink);
+                 margin-top:20px }
+  .meta{ display:flex; gap:18px; flex-wrap:wrap; font-size:12.5px; color:var(--muted);
+         margin-top:12px }
+  footer{ margin-top:56px; padding-top:14px; border-top:2px solid var(--ink);
+          display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+          font-size:12.5px; color:var(--muted) }
+  .card{ background:var(--card); border:1px solid var(--line);
+         border-radius:var(--radius); padding:20px 22px }
+  .grid{ display:grid; gap:16px; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)) }
+  .band{ background:var(--soft); border-radius:var(--radius); padding:22px 24px }
+  .legend{ display:flex; gap:18px; flex-wrap:wrap; font-size:12.5px; color:var(--muted) }
+  .dot{ width:9px; height:9px; border-radius:50%; display:inline-block;
+        flex:none; position:relative; top:-1px }
+  table{ border-collapse:collapse; width:100%; font-size:13.5px }
+  th{ text-align:left; font-size:11px; font-weight:700; letter-spacing:.07em;
+      text-transform:uppercase; color:var(--muted); padding:9px 12px;
+      background:var(--soft) }
+  td{ padding:9px 12px; border-bottom:1px solid var(--soft);
+      font-variant-numeric:tabular-nums }
+  tr:last-child td{ border-bottom:none }
+  .pill{ display:inline-flex; align-items:center; gap:6px; padding:2px 10px;
+         border-radius:999px; font-size:12px; font-weight:650;
+         background:var(--soft); border:1px solid var(--line) }
+  .ok{ color:var(--ok) } .warn{ color:var(--warn) } .bad{ color:var(--bad) }
+  svg text{ font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
+  svg .mono{ font-family:ui-monospace, Menlo, monospace }
+</style>
+</head>
+<body data-skin="blueprint">
+<div class="wrap">
+
+  <header>
+    <div class="kicker">esp32_solarbatt · system blueprint</div>
+    <h1>Solar-Box Systemdiagramm</h1>
+    <p class="sub">Energiefluss und Komponenten der autarken Solar-Box für den ESP32-C3 SuperMini Node — Panel außen auf dem Deckel, Elektronik innen.</p>
+    <div class="meta">
+      <span>Bedarf: 0,044 Wh/Tag (gefixt) · 0,163 Wh/Tag (ungefixt)</span>
+      <span>2026-10-21</span>
+    </div>
+  </header>
+
+  <!-- ══════════ 1 · ENERGIEFLUSS ══════════ -->
+  <h2><span class="idx">01</span> Energiefluss</h2>
+  <div class="card">
+    <svg viewBox="0 0 900 300" width="100%" role="img" aria-label="Energiefluss: Panel zu Lader zu Batterie zu Node">
+      <!-- Panel -->
+      <rect x="20" y="40" width="150" height="100" fill="#0e7490" rx="3"/>
+      <g stroke="#ffffff33" stroke-width="1">
+        <line x1="57" y1="40" x2="57" y2="140"/><line x1="94" y1="40" x2="94" y2="140"/><line x1="131" y1="40" x2="131" y2="140"/>
+        <line x1="20" y1="73" x2="170" y2="73"/><line x1="20" y1="107" x2="170" y2="107"/>
+      </g>
+      <text x="95" y="30" text-anchor="middle" font-size="12" font-weight="700" fill="#0e7490">PV-MODUL (Deckel, außen)</text>
+      <text x="95" y="165" text-anchor="middle" font-size="11" fill="#5f7370">0,5–2 W · 5 V</text>
+      <text x="95" y="180" text-anchor="middle" font-size="11" fill="#5f7370">55×70 … 176×86 mm</text>
+
+      <!-- Pfeil Panel -> Lader -->
+      <line x1="170" y1="90" x2="255" y2="90" stroke="#155e75" stroke-width="2.5"/>
+      <polygon points="255,90 243,84 243,96" fill="#155e75"/>
+      <text x="212" y="78" text-anchor="middle" font-size="10.5" fill="#5f7370">100–400 mA</text>
+
+      <!-- Lader -->
+      <rect x="258" y="45" width="170" height="90" fill="#fbfcfc" stroke="#155e75" stroke-width="2" rx="3"/>
+      <text x="343" y="35" text-anchor="middle" font-size="12" font-weight="700" fill="#155e75">SOLAR-LADER</text>
+      <text x="343" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e2b28">CN3791 (MPPT)</text>
+      <text x="343" y="92" text-anchor="middle" font-size="10.5" fill="#5f7370">28×21 mm · CC/CV · 4,2 V</text>
+      <text x="343" y="108" text-anchor="middle" font-size="10.5" fill="#5f7370">alt: TP4056 (25×19) · SD05CRMA</text>
+      <text x="343" y="126" text-anchor="middle" font-size="10.5" fill="#5f7370">Lade-Wirkungsgrad ~85–90 %</text>
+
+      <!-- Pfeil Lader -> Batterie -->
+      <line x1="428" y1="90" x2="513" y2="90" stroke="#1a7f4b" stroke-width="2.5"/>
+      <polygon points="513,90 501,84 501,96" fill="#1a7f4b"/>
+      <text x="470" y="78" text-anchor="middle" font-size="10.5" fill="#5f7370">lädt</text>
+
+      <!-- Batterie -->
+      <rect x="516" y="45" width="150" height="90" fill="#fbfcfc" stroke="#1a7f4b" stroke-width="2" rx="3"/>
+      <text x="591" y="35" text-anchor="middle" font-size="12" font-weight="700" fill="#1a7f4b">BATTERIE</text>
+      <text x="591" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e2b28">Li-Ion 1S</text>
+      <text x="591" y="92" text-anchor="middle" font-size="10.5" fill="#5f7370">10440 (350 mAh)</text>
+      <text x="591" y="108" text-anchor="middle" font-size="10.5" fill="#5f7370">14500 (800) · 18650 (2500)</text>
+      <text x="591" y="126" text-anchor="middle" font-size="10.5" fill="#5f7370">Puffer: 27–189 Tage</text>
+
+      <!-- Pfeil Batterie -> Node -->
+      <line x1="666" y1="90" x2="751" y2="90" stroke="#b45309" stroke-width="2.5"/>
+      <polygon points="751,90 739,84 739,96" fill="#b45309"/>
+      <text x="708" y="78" text-anchor="middle" font-size="10.5" fill="#5f7370">3V3 direkt</text>
+
+      <!-- Node -->
+      <rect x="754" y="45" width="136" height="90" fill="#fbfcfc" stroke="#b45309" stroke-width="2" rx="3"/>
+      <text x="822" y="35" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">NODE</text>
+      <text x="822" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e2b28">ESP32-C3</text>
+      <text x="822" y="92" text-anchor="middle" font-size="10.5" fill="#5f7370">SuperMini 22×18 mm</text>
+      <text x="822" y="108" text-anchor="middle" font-size="10.5" fill="#5f7370">Wake 10 min · 2 s WiFi</text>
+      <text x="822" y="126" text-anchor="middle" font-size="10.5" fill="#5f7370">Fix: LED weg, 3V3 direkt</text>
+
+      <!-- Rücklauf-Pfeil: Node verbraucht -->
+      <path d="M 822 135 L 822 200 L 95 200 L 95 145" fill="none" stroke="#c0262d" stroke-width="1.8" stroke-dasharray="6,4"/>
+      <polygon points="95,145 89,157 101,157" fill="#c0262d"/>
+      <text x="458" y="192" text-anchor="middle" font-size="10.5" fill="#c0262d">Verbrauch 0,044 Wh/Tag (gefixt) · 0,163 Wh/Tag (ungefixt) — Batterie puffert Nacht &amp; Schlechtwetter</text>
+
+      <!-- Energiebilanz-Kasten -->
+      <rect x="20" y="225" width="870" height="60" fill="#e6eae8" rx="3"/>
+      <text x="40" y="250" font-size="12" font-weight="700" fill="#1e2b28">Energiebilanz (Winter bewölkt, 0,5 h Sonne × 60 %):</text>
+      <text x="40" y="270" font-size="11.5" fill="#5f7370">0,5 W → +0,11 Wh/Tag Reserve (gefixt) · 1 W → +0,26 Wh/Tag · 2 W → +0,56 Wh/Tag — alle Panel-Größen decken den Bedarf</text>
+    </svg>
+  </div>
+
+  <!-- ══════════ 2 · BOX-AUFBAU (SCHNITT) ══════════ -->
+  <h2><span class="idx">02</span> Box-Aufbau — Schnitt</h2>
+  <div class="card">
+    <svg viewBox="0 0 900 340" width="100%" role="img" aria-label="Schnitt durch die Box: Panel auf Deckel, innen Batterie, Lader, Node">
+      <!-- Box-Korpus -->
+      <rect x="120" y="70" width="660" height="220" fill="#fbfcfc" stroke="#1e2b28" stroke-width="2.5"/>
+      <!-- Deckel -->
+      <rect x="105" y="55" width="690" height="18" fill="#e6eae8" stroke="#1e2b28" stroke-width="2.5"/>
+
+      <!-- Panel auf Deckel -->
+      <rect x="280" y="30" width="340" height="26" fill="#0e7490" rx="2"/>
+      <g stroke="#ffffff33" stroke-width="1">
+        <line x1="365" y1="30" x2="365" y2="56"/><line x1="450" y1="30" x2="450" y2="56"/><line x1="535" y1="30" x2="535" y2="56"/>
+      </g>
+      <text x="450" y="20" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0e7490">PV-MODUL — außen auf dem Deckel (klebst / schraubt)</text>
+
+      <!-- Kabel Panel -> Lader durch Deckel -->
+      <path d="M 450 56 L 450 95" fill="none" stroke="#155e75" stroke-width="1.8"/>
+      <text x="462" y="82" font-size="10" fill="#5f7370">Kabel durch Deckel (Kabeltülle)</text>
+
+      <!-- Batterie (links) -->
+      <rect x="160" y="130" width="34" height="130" fill="#e6eae8" stroke="#1a7f4b" stroke-width="2" rx="14"/>
+      <rect x="155" y="122" width="10" height="12" fill="#1a7f4b" rx="2"/>
+      <text x="177" y="118" font-size="11.5" font-weight="700" fill="#1a7f4b">BATTERIE</text>
+      <text x="177" y="195" font-size="10.5" fill="#5f7370">14500/18650</text>
+      <text x="177" y="211" font-size="10.5" fill="#5f7370">stehend oder liegend</text>
+
+      <!-- Lader (Mitte) -->
+      <rect x="330" y="150" width="130" height="80" fill="#fbfcfc" stroke="#155e75" stroke-width="2" stroke-dasharray="5,3" rx="3"/>
+      <text x="395" y="180" text-anchor="middle" font-size="11.5" font-weight="700" fill="#155e75">SOLAR-LADER</text>
+      <text x="395" y="198" text-anchor="middle" font-size="10.5" fill="#5f7370">CN3791 · 28×21 mm</text>
+      <text x="395" y="214" text-anchor="middle" font-size="10.5" fill="#5f7370">kleinste Platine im System</text>
+
+      <!-- Node (rechts) -->
+      <rect x="580" y="160" width="110" height="60" fill="#fbfcfc" stroke="#b45309" stroke-width="2" stroke-dasharray="5,3" rx="3"/>
+      <text x="635" y="185" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">ESP32-C3</text>
+      <text x="635" y="202" text-anchor="middle" font-size="10.5" fill="#5f7370">SuperMini · 22×18 mm</text>
+
+      <!-- Verbindungen innen -->
+      <line x1="194" y1="190" x2="330" y2="190" stroke="#1a7f4b" stroke-width="1.8"/>
+      <text x="262" y="182" text-anchor="middle" font-size="10" fill="#5f7370">BAT</text>
+      <line x1="460" y1="190" x2="580" y2="190" stroke="#b45309" stroke-width="1.8"/>
+      <text x="520" y="182" text-anchor="middle" font-size="10" fill="#5f7370">3V3</text>
+
+      <!-- Maßpfeile -->
+      <g stroke="#5f7370" stroke-width="1">
+        <line x1="120" y1="315" x2="780" y2="315"/>
+        <line x1="120" y1="308" x2="120" y2="322"/><line x1="780" y1="308" x2="780" y2="322"/>
+      </g>
+      <text x="450" y="333" text-anchor="middle" font-size="11" fill="#5f7370" class="mono">Außenmaß je Option: 85×58×33 … 120×80×40 mm</text>
+    </svg>
+  </div>
+
+  <!-- ══════════ 3 · KOMPONENTEN-ABMESSUNGEN ══════════ -->
+  <h2><span class="idx">03</span> Komponenten &amp; Abmessungen</h2>
+  <div class="card">
+    <table>
+      <tr><th>Komponente</th><th>Rolle</th><th>L × B × H (mm)</th><th>Option</th></tr>
+      <tr><td class="val">ESP32-C3 SuperMini</td><td>Node (MCU)</td><td>22 × 18 × 5</td><td>alle</td></tr>
+      <tr><td class="val">CN3791-Modul</td><td>Solar-Lader (MPPT)</td><td>28 × 21 × 5</td><td>KOMPAKT / AUSGEWOGEN / SICHER</td></tr>
+      <tr><td class="val">CN3791 mit Klemmen</td><td>Solar-Lader (MPPT)</td><td>31 × 49 × 15</td><td>Alternative (schraubbar)</td></tr>
+      <tr><td class="val">TP4056</td><td>Lader (ohne MPPT)</td><td>25 × 19 × 10</td><td>MINI</td></tr>
+      <tr><td class="val">10440-Zelle (AAA)</td><td>Batterie 350 mAh</td><td>45 × 10,5 × 10,5</td><td>MINI</td></tr>
+      <tr><td class="val">14500-Zelle (AA)</td><td>Batterie 800 mAh</td><td>50 × 14 × 14</td><td>KOMPAKT / AUSGEWOGEN</td></tr>
+      <tr><td class="val">18650-Zelle</td><td>Batterie 2500 mAh</td><td>65 × 18 × 18</td><td>SICHER</td></tr>
+      <tr><td class="val">PV 0,5 W</td><td>Panel (außen)</td><td>55 × 70 × 3</td><td>MINI / KOMPAKT</td></tr>
+      <tr><td class="val">PV 1 W</td><td>Panel (außen)</td><td>90 × 90 × 4,5</td><td>AUSGEWOGEN</td></tr>
+      <tr><td class="val">PV 2 W</td><td>Panel (außen)</td><td>176 × 86 × 4,5</td><td>SICHER</td></tr>
+    </table>
+    <p class="small" style="color:var(--muted); margin:14px 0 0">Der Solar-Lader ist die <span class="val">kleinste Platine</span> im System (CN3791: 28×21 mm) — die <span class="val">Batterie bestimmt die Boxgröße</span>, nicht die Elektronik.</p>
+  </div>
+
+  <!-- ══════════ 4 · BOXGRÖSSEN JE OPTION ══════════ -->
+  <h2><span class="idx">04</span> Boxgröße je Option</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>MINI</h3>
+      <p class="small" style="margin:4px 0 10px; color:var(--muted)">10440 + TP4056 + 0,5-W-Panel</p>
+      <p style="margin:0 0 4px">Innen: <span class="val">~72 × 23 × 16 mm</span></p>
+      <p style="margin:0 0 10px">Außen (Dose): <span class="val">~85 × 58 × 33 mm</span></p>
+      <span class="pill warn">⚠ nur mit LED/LDO-Fix</span>
+    </div>
+    <div class="card">
+      <h3>KOMPAKT</h3>
+      <p class="small" style="margin:4px 0 10px; color:var(--muted)">14500 + CN3791 + 0,5-W-Panel</p>
+      <p style="margin:0 0 4px">Innen: <span class="val">~77 × 25 × 19 mm</span></p>
+      <p style="margin:0 0 10px">Außen (Dose): <span class="val">~100 × 60 × 35 mm</span></p>
+      <span class="pill warn">⚠ nur mit LED/LDO-Fix</span>
+    </div>
+    <div class="card">
+      <h3>AUSGEWOGEN ⭐</h3>
+      <p class="small" style="margin:4px 0 10px; color:var(--muted)">14500 + CN3791 + 1-W-Panel</p>
+      <p style="margin:0 0 4px">Innen: <span class="val">~77 × 25 × 19 mm</span></p>
+      <p style="margin:0 0 10px">Außen (Dose): <span class="val">~100 × 60 × 35 mm</span></p>
+      <span class="pill ok">✓ auch ohne Fix ausreichend</span>
+    </div>
+    <div class="card">
+      <h3>SICHER</h3>
+      <p class="small" style="margin:4px 0 10px; color:var(--muted)">18650 + CN3791 + 2-W-Panel</p>
+      <p style="margin:0 0 4px">Innen: <span class="val">~92 × 25 × 23 mm</span></p>
+      <p style="margin:0 0 10px">Außen (Dose): <span class="val">~120 × 80 × 40 mm</span></p>
+      <span class="pill ok">✓✓ maximal robust</span>
+    </div>
+  </div>
+
+  <div class="band" style="margin-top:16px">
+    <h3 style="margin-bottom:8px">Kernaussagen</h3>
+    <ul style="margin:0; padding-left:20px">
+      <li style="margin-bottom:6px">Der <span class="val">Solar-Lader ist winzig</span> (CN3791: 28×21 mm — halb so groß wie der Daumen); er bestimmt die Boxgröße nicht.</li>
+      <li style="margin-bottom:6px">Die <span class="val">Batterie bestimmt die Boxgröße</span>: 10440/14500 → kleine Dose, 18650 → ca. 12-cm-Gehäuse.</li>
+      <li style="margin-bottom:6px">Das <span class="val">Panel sitzt außen auf dem Deckel</span> und braucht keinen Innenraum — nur eine Kabeldurchführung.</li>
+      <li>Alle vier Optionen passen in <span class="val">Standard-Kleinverteiler / IP65-Dosen</span> — kein Custom-Gehäuse nötig.</li>
+    </ul>
+  </div>
+
+  <footer>
+    <span>esp32_solarbatt · bedarf.md · panel-groessen.md · formeln-web-abgleich.md</span>
+    <span>house skin v3 · data-skin="blueprint"</span>
+  </footer>
+</div>
+</body>
+</html>

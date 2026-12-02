@@ -1,0 +1,10 @@
+(sym_lib_table
+  (version 7)
+  (lib
+    (name "solar-charger-1s")
+    (type "KiCad")
+    (uri "${KIPRJMOD}/solar-charger-1s.kicad_sym")
+    (options "")
+    (descr "Local symbols for solar-charger-1s")
+  )
+)

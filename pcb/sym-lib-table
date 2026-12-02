@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "solar-custom")(type "KiCad")(uri "${KIPRJMOD}/solar-charger-mini.kicad_sym")(options "")(descr ""))
+)

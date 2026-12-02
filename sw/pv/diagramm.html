@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solarleistungsabschätzung — Historie + Forecast (durables)</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+  :root { --ink:#1a1a1a; --muted:#666; --line:#e3e3e3; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink);
+         max-width:1100px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  .meta { color:var(--muted); font-size:.82rem; line-height:1.5; margin-bottom:16px; }
+  .meta code { font-size:.78rem; background:#f4f4f4; padding:1px 5px; border-radius:3px; }
+  .legende { display:flex; flex-wrap:wrap; gap:10px 18px; margin-bottom:14px; font-size:.85rem; }
+  .legende label { display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none; }
+  .legende .sw { width:14px; height:14px; border-radius:3px; display:inline-block; }
+  .box { border:1px solid var(--line); border-radius:10px; padding:14px; height:460px; }
+  .legende-grp { font-weight:600; color:var(--muted); font-size:.75rem; text-transform:uppercase;
+                 letter-spacing:.05em; align-self:center; }
+  footer { color:var(--muted); font-size:.78rem; margin-top:14px; line-height:1.5; }
+</style>
+</head>
+<body>
+<h1>Solarleistungsabschätzung — Historie + Wettervorausschau</h1>
+<div class="meta" id="kopf"></div>
+<div class="legende" id="legende"></div>
+<div class="box"><canvas id="chart" height="340"></canvas></div>
+<footer>
+  Ertragskette: Wh/Tag = Σ GHI/1000 × Panel-W × η(0,6) — flache Mini-Panels, gültig für Node-Skala;
+  kWh/kWp als Näherung für Haushalts-Skala (ohne Neigung/Temperatur-Korrektur).
+  Historie = Wetter-Rückblick (Modell/Reanalyse, Schätzwert), Voraus = Vorhersage.
+  Bedarfslinien: SuperMini-Node gefixt 0,044 / ungefixt 0,163 Wh/Tag.
+  Quellen: <a href="https://open-meteo.com/en/docs">Open-Meteo Forecast API</a> (1 Call: past_days + forecast_days),
+  TMY-Referenz aus PVGIS v5.3 (<code>daten/pvgis-tmy.json</code>).
+</footer>
+
+<script>
+const D = {"labels": ["25.10.", "26.10.", "27.10.", "28.10.", "29.10.", "30.10.", "31.10.", "01.11.", "02.11.", "03.11.", "04.11.", "05.11.", "06.11.", "07.11.", "08.11.", "09.11.", "10.11.", "11.11.", "12.11.", "13.11.", "14.11."], "rolle": ["vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "vergangen", "heute", "prognose", "prognose", "prognose", "prognose", "prognose", "prognose"], "jetztIdx": 14, "kwh_kwp": [0.673, 1.606, 1.654, 0.917, 0.358, 1.335, 0.755, 0.903, 0.327, 0.302, 0.722, 1.333, 1.269, 1.374, 0.974, 1.216, 0.342, 0.341, 0.819, 0.247, 0.818], "tmy_kwh_kwp": [1.388, 1.388, 1.388, 1.388, 1.388, 1.388, 1.388, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646, 0.646], "panels": [[{"t": "2026-10-25", "rolle": "vergangen", "ghi_whm2": 1121.9, "ertrag_wh": 0.34}, {"t": "2026-10-26", "rolle": "vergangen", "ghi_whm2": 2676.2, "ertrag_wh": 0.8}, {"t": "2026-10-27", "rolle": "vergangen", "ghi_whm2": 2757.0, "ertrag_wh": 0.83}, {"t": "2026-10-28", "rolle": "vergangen", "ghi_whm2": 1527.8, "ertrag_wh": 0.46}, {"t": "2026-10-29", "rolle": "vergangen", "ghi_whm2": 596.1, "ertrag_wh": 0.18}, {"t": "2026-10-30", "rolle": "vergangen", "ghi_whm2": 2225.2, "ertrag_wh": 0.67}, {"t": "2026-10-31", "rolle": "vergangen", "ghi_whm2": 1257.8, "ertrag_wh": 0.38}, {"t": "2026-11-01", "rolle": "vergangen", "ghi_whm2": 1505.7, "ertrag_wh": 0.45}, {"t": "2026-11-02", "rolle": "vergangen", "ghi_whm2": 544.7, "ertrag_wh": 0.16}, {"t": "2026-11-03", "rolle": "vergangen", "ghi_whm2": 503.9, "ertrag_wh": 0.15}, {"t": "2026-11-04", "rolle": "vergangen", "ghi_whm2": 1202.8, "ertrag_wh": 0.36}, {"t": "2026-11-05", "rolle": "vergangen", "ghi_whm2": 2221.6, "ertrag_wh": 0.67}, {"t": "2026-11-06", "rolle": "vergangen", "ghi_whm2": 2115.0, "ertrag_wh": 0.63}, {"t": "2026-11-07", "rolle": "vergangen", "ghi_whm2": 2290.5, "ertrag_wh": 0.69}, {"t": "2026-11-08", "rolle": "heute", "ghi_whm2": 1623.2, "ertrag_wh": 0.49}, {"t": "2026-11-09", "rolle": "prognose", "ghi_whm2": 2026.5, "ertrag_wh": 0.61}, {"t": "2026-11-10", "rolle": "prognose", "ghi_whm2": 570.6, "ertrag_wh": 0.17}, {"t": "2026-11-11", "rolle": "prognose", "ghi_whm2": 568.0, "ertrag_wh": 0.17}, {"t": "2026-11-12", "rolle": "prognose", "ghi_whm2": 1365.0, "ertrag_wh": 0.41}, {"t": "2026-11-13", "rolle": "prognose", "ghi_whm2": 412.0, "ertrag_wh": 0.12}, {"t": "2026-11-14", "rolle": "prognose", "ghi_whm2": 1364.0, "ertrag_wh": 0.41}], [{"t": "2026-10-25", "rolle": "vergangen", "ghi_whm2": 1121.9, "ertrag_wh": 0.67}, {"t": "2026-10-26", "rolle": "vergangen", "ghi_whm2": 2676.2, "ertrag_wh": 1.61}, {"t": "2026-10-27", "rolle": "vergangen", "ghi_whm2": 2757.0, "ertrag_wh": 1.65}, {"t": "2026-10-28", "rolle": "vergangen", "ghi_whm2": 1527.8, "ertrag_wh": 0.92}, {"t": "2026-10-29", "rolle": "vergangen", "ghi_whm2": 596.1, "ertrag_wh": 0.36}, {"t": "2026-10-30", "rolle": "vergangen", "ghi_whm2": 2225.2, "ertrag_wh": 1.34}, {"t": "2026-10-31", "rolle": "vergangen", "ghi_whm2": 1257.8, "ertrag_wh": 0.75}, {"t": "2026-11-01", "rolle": "vergangen", "ghi_whm2": 1505.7, "ertrag_wh": 0.9}, {"t": "2026-11-02", "rolle": "vergangen", "ghi_whm2": 544.7, "ertrag_wh": 0.33}, {"t": "2026-11-03", "rolle": "vergangen", "ghi_whm2": 503.9, "ertrag_wh": 0.3}, {"t": "2026-11-04", "rolle": "vergangen", "ghi_whm2": 1202.8, "ertrag_wh": 0.72}, {"t": "2026-11-05", "rolle": "vergangen", "ghi_whm2": 2221.6, "ertrag_wh": 1.33}, {"t": "2026-11-06", "rolle": "vergangen", "ghi_whm2": 2115.0, "ertrag_wh": 1.27}, {"t": "2026-11-07", "rolle": "vergangen", "ghi_whm2": 2290.5, "ertrag_wh": 1.37}, {"t": "2026-11-08", "rolle": "heute", "ghi_whm2": 1623.2, "ertrag_wh": 0.97}, {"t": "2026-11-09", "rolle": "prognose", "ghi_whm2": 2026.5, "ertrag_wh": 1.22}, {"t": "2026-11-10", "rolle": "prognose", "ghi_whm2": 570.6, "ertrag_wh": 0.34}, {"t": "2026-11-11", "rolle": "prognose", "ghi_whm2": 568.0, "ertrag_wh": 0.34}, {"t": "2026-11-12", "rolle": "prognose", "ghi_whm2": 1365.0, "ertrag_wh": 0.82}, {"t": "2026-11-13", "rolle": "prognose", "ghi_whm2": 412.0, "ertrag_wh": 0.25}, {"t": "2026-11-14", "rolle": "prognose", "ghi_whm2": 1364.0, "ertrag_wh": 0.82}], [{"t": "2026-10-25", "rolle": "vergangen", "ghi_whm2": 1121.9, "ertrag_wh": 1.35}, {"t": "2026-10-26", "rolle": "vergangen", "ghi_whm2": 2676.2, "ertrag_wh": 3.21}, {"t": "2026-10-27", "rolle": "vergangen", "ghi_whm2": 2757.0, "ertrag_wh": 3.31}, {"t": "2026-10-28", "rolle": "vergangen", "ghi_whm2": 1527.8, "ertrag_wh": 1.83}, {"t": "2026-10-29", "rolle": "vergangen", "ghi_whm2": 596.1, "ertrag_wh": 0.72}, {"t": "2026-10-30", "rolle": "vergangen", "ghi_whm2": 2225.2, "ertrag_wh": 2.67}, {"t": "2026-10-31", "rolle": "vergangen", "ghi_whm2": 1257.8, "ertrag_wh": 1.51}, {"t": "2026-11-01", "rolle": "vergangen", "ghi_whm2": 1505.7, "ertrag_wh": 1.81}, {"t": "2026-11-02", "rolle": "vergangen", "ghi_whm2": 544.7, "ertrag_wh": 0.65}, {"t": "2026-11-03", "rolle": "vergangen", "ghi_whm2": 503.9, "ertrag_wh": 0.6}, {"t": "2026-11-04", "rolle": "vergangen", "ghi_whm2": 1202.8, "ertrag_wh": 1.44}, {"t": "2026-11-05", "rolle": "vergangen", "ghi_whm2": 2221.6, "ertrag_wh": 2.67}, {"t": "2026-11-06", "rolle": "vergangen", "ghi_whm2": 2115.0, "ertrag_wh": 2.54}, {"t": "2026-11-07", "rolle": "vergangen", "ghi_whm2": 2290.5, "ertrag_wh": 2.75}, {"t": "2026-11-08", "rolle": "heute", "ghi_whm2": 1623.2, "ertrag_wh": 1.95}, {"t": "2026-11-09", "rolle": "prognose", "ghi_whm2": 2026.5, "ertrag_wh": 2.43}, {"t": "2026-11-10", "rolle": "prognose", "ghi_whm2": 570.6, "ertrag_wh": 0.68}, {"t": "2026-11-11", "rolle": "prognose", "ghi_whm2": 568.0, "ertrag_wh": 0.68}, {"t": "2026-11-12", "rolle": "prognose", "ghi_whm2": 1365.0, "ertrag_wh": 1.64}, {"t": "2026-11-13", "rolle": "prognose", "ghi_whm2": 412.0, "ertrag_wh": 0.49}, {"t": "2026-11-14", "rolle": "prognose", "ghi_whm2": 1364.0, "ertrag_wh": 1.64}]], "watt": [0.5, 1.0, 2.0], "bedarf": {"gefixt": 0.044, "ungefixt": 0.163}, "meta": {"quelle": "open-meteo-forecast", "ort": "wien", "lat": 48.208, "lon": 16.373, "stand": "2026-11-08T13:55", "past_days": 14, "forecast_days": 7, "einheit": "W/m² (Stundenmittel, lokale Zeit)"}};
+document.getElementById("kopf").innerHTML =
+  `<b>${D.meta.ort || "—"} (${D.meta.lat}°N, ${D.meta.lon}°E)</b> — Stand ${D.meta.stand.replace("T"," ")} · ` +
+  `${D.meta.past_days} Tage zurück / ${D.meta.forecast_days} Tage voraus · η = 0,6 · ` +
+  `Panels: ${D.watt.map(w=>w+" W").join(", ")}`;
+
+// Farbschema: Vergangenheit solide, Heute orange, Prognose heller + gestrichelt
+const FARBE = { vergangen:"#2e7d32", heute:"#f59e0b", prognose:"#4aa3ff" };
+
+const datasets = [];
+// Bars je Panel: 3 Rollen-Datasets im selben Stack → Balken überlagern sich
+const STIL = {
+  vergangen: { bg: c => c, border: c => c, dash: [] },
+  heute:     { bg: c => c, border: c => c, dash: [] },
+  prognose:  { bg: c => c + "8c", border: c => c, dash: [5, 4] },
+};
+D.watt.forEach((w, p) => {
+  ["vergangen", "heute", "prognose"].forEach(rolle => {
+    datasets.push({
+      label: `${w} W · ${rolle}`, group: `${w} W`,
+      data: D.panels[p].map(t => t.rolle === rolle ? t.ertrag_wh : null),
+      backgroundColor: STIL[rolle].bg(FARBE[rolle]),
+      borderColor: STIL[rolle].border(FARBE[rolle]),
+      borderWidth: { vergangen: 0, heute: 0, prognose: 1 }[rolle],
+      borderDash: STIL[rolle].dash,
+      stack: `p${p}`, yAxisID: "y", order: 5,
+    });
+  });
+});
+// kWh/kWp (Haushalts-Näherung, eigene Achse)
+datasets.push({ label: "kWh/kWp · geschätzt", group: "Haushalt",
+  data: D.kwh_kwp, type: "line", borderColor:"#7c3aed", backgroundColor:"#7c3aed",
+  yAxisID:"y2", tension:.3, pointRadius:2.5, borderWidth:2, order:1 });
+// TMY-Referenz (nur wenn vorhanden — Wien-Datensatz)
+if (D.tmy_kwh_kwp) {
+  datasets.push({ label: "TMY-Referenz (kWh/kWp)", group: "Haushalt",
+    data: D.tmy_kwh_kwp, type: "line", borderColor:"#9ca3af", backgroundColor:"#9ca3af",
+    yAxisID:"y2", borderDash:[2,3], pointRadius:0, borderWidth:1.5, order:0 });
+}
+// Bedarfslinien Node
+const BEDARF_STIL = { gefixt: [6,3], ungefixt: [1,3] };
+Object.entries(D.bedarf).forEach(([k, v]) => {
+  datasets.push({ label: `Bedarf Node ${k} (${v} Wh/Tag)`, group: "Bedarf",
+    data: D.labels.map(() => v), type: "line", borderColor:"#111827",
+    yAxisID:"y", borderDash: BEDARF_STIL[k], pointRadius:0, borderWidth:1, order:2 });
+});
+
+const jetztIdx = D.jetztIdx;
+const chart = new Chart(document.getElementById("chart"), {
+  type: "bar",
+  data: { labels: D.labels, datasets },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const v = ctx.parsed.y;
+            if (v == null) return null;
+            return `${ctx.dataset.label}: ${v < 1 ? v.toFixed(3) : v.toFixed(1)} ` +
+                   (ctx.dataset.yAxisID === "y2" ? "kWh/kWp/Tag" : "Wh/Tag");
+          },
+        },
+      },
+      annotation: {
+        annotations: {
+          jetzt: {
+            type: "line", xMin: jetztIdx, xMax: jetztIdx,
+            borderColor: "#dc2626", borderWidth: 1.5, borderDash: [4, 3],
+            label: { display: true, content: "jetzt", position: "start",
+                     color: "#dc2626", font: { size: 10 } },
+          },
+        },
+      },
+    },
+    scales: {
+      x: { grid: { display: false } },
+      y:  { beginAtZero: true, title: { display: true, text: "Wh/Tag" },
+            grid: { color: "#f0f0f0" } },
+      y2: { beginAtZero: true, position: "right",
+            title: { display: true, text: "kWh/kWp/Tag" }, grid: { display: false },
+            suggestedMax: Math.max(...(D.tmy_kwh_kwp || D.kwh_kwp)) * 1.6 },
+    },
+  },
+});
+
+// Legende mit Checkboxen (Gruppen-Toggle)
+const GRUPPEN = [...new Set(datasets.map(d => d.group))];
+const legende = document.getElementById("legende");
+GRUPPEN.forEach(g => {
+  const dsIdxs = datasets.map((d, i) => d.group === g ? i : -1).filter(i => i >= 0);
+  const probe = datasets[dsIdxs[0]];
+  const farbe = typeof probe.borderColor === "string" && probe.borderColor
+                ? probe.borderColor : "#4aa3ff";
+  const lbl = document.createElement("label");
+  lbl.innerHTML = `<input type="checkbox" checked> ` +
+                  `<span class="sw" style="background:${farbe}"></span>${g}`;
+  lbl.querySelector("input").addEventListener("change", ev => {
+    dsIdxs.forEach(i => chart.setDatasetVisibility(i, ev.target.checked));
+    chart.update();
+  });
+  legende.appendChild(lbl);
+});
+</script>
+</body>
+</html>

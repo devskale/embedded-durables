@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "kicad": {
+      "command": "node",
+      "args": [
+        "/home/hans/code/embeddeds/kicad-mcp-server/dist/index.js"
+      ],
+      "description": "KiCAD MCP Server — lokale PCB-Design-Automation (250 Tools, pcbnew, IPC, JLCPCB-Integration)",
+      "cwd": "/home/hans/code/embeddeds/kicad-mcp-server",
+      "env": {}
+    }
+  }
+}

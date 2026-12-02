@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar-Referenz — Tag · Woche · Monat</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<style>
+  body{ font-family:-apple-system,"Segoe UI",Roboto,sans-serif; color:#1a1a1a;
+        max-width:1000px; margin:0 auto; padding:24px 16px; background:#f4f4f2 }
+  h1{ font-size:1.4rem; margin:0 0 2px; font-weight:900; letter-spacing:-.02em }
+  .sub{ color:#666; font-size:.85rem; margin-bottom:16px }
+  .ctrl{ display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; margin-bottom:14px;
+         padding:10px 14px; background:#fff; border:1px solid #d8d8d4 }
+  .ctrl label{ font-size:.85rem; display:flex; gap:6px; align-items:center }
+  .ctrl input[type=number]{ width:70px; padding:4px 6px }
+  .ctrl input[type=date]{ padding:4px 6px }
+  .box{ background:#fff; border:1px solid #d8d8d4; padding:14px; margin-bottom:8px }
+  h2{ font-size:.95rem; margin:26px 0 8px }
+  .small{ color:#666; font-size:.78rem; margin:4px 0 0 }
+  #status{ color:#666; font-size:.8rem }
+  canvas{ max-height:300px }
+</style>
+</head>
+<body>
+<h1>Solar-Referenz — Tag · Woche · Monat</h1>
+<p class="sub">Referenz: APCS E1-Normprofil (AT-Fleet, 1000 kWh/kWp/a, wetter-normalisiert) —
+15-min-Leistungskurve. Optional Overlay: Real-Ertrag aus Open-Meteo + η-Kette (1 gecachter API-Call).</p>
+
+<div class="ctrl">
+  <label>kWp <input type="number" id="kwp" value="1" min="0.1" step="0.5"></label>
+  <label>Tag <input type="date" id="tag"></label>
+  <label><input type="checkbox" id="real" checked> Real-Overlay</label>
+  <button id="reload">Neu laden</button>
+  <span id="status"></span>
+</div>
+
+<h2>01 · Tag — 15-min-Leistungskurve (W)</h2>
+<div class="box"><canvas id="cTag"></canvas></div>
+<p class="small">Referenz-Normtag für das gewählte Datum (Statistik-Form, kein Live-Wetter).</p>
+
+<h2>02 · Woche — Wh/Tag (±6 Tage um heute)</h2>
+<div class="box"><canvas id="cWoche"></canvas></div>
+
+<h2>03 · Monat — Wh/Tag (30 zurück · heute · 6 voraus)</h2>
+<div class="box"><canvas id="cMonat"></canvas></div>
+<p class="small">Graue Linie: E1-Referenz für diese Kalendertage. Rot: Real-Rückblick ·
+Blau gestrichelt: Vorhersage (Open-Meteo + η = 0,6).</p>
+
+<footer style="color:#666;font-size:.75rem;margin-top:20px">
+  Quelle: APCS synthload E1 via energie-api (pi5:8008) · Open-Meteo Forecast API (gecacht) ·
+  durables/pv · <span id="stand"></span>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+$("tag").value = new Date().toISOString().slice(0, 10);
+$("stand").textContent = new Date().toLocaleString("de-AT");
+
+const REF = "#9ca3af", REAL = "#d43d2a", PROG = "#4aa3ff";
+let tagChart, woChart, moChart;
+
+async function jget(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + " → " + r.status);
+  return r.json();
+}
+
+async function laden() {
+  const kwp = parseFloat($("kwp").value) || 1;
+  const tag = $("tag").value;
+  const mitReal = $("real").checked;
+  $("status").textContent = "lade…";
+  try {
+    const ref = await jget(`/api/solar/referenz?date=${tag}&kwp=${kwp}`);
+    const [pyd, vor] = await Promise.all([
+      jget(`/api/pyd?year=${ref.jahr}&kategorie=E1&yearly_sum=1000`),
+      mitReal ? jget(`/api/solar/vorhersage?ort=wien&past=30&fwd=7&watt=${kwp * 1000}`)
+                .catch(() => null)
+              : Promise.resolve(null),
+    ]);
+
+    // 01 — Tag: 15-min-Kurve
+    const labels96 = ref.viertelstunden.map(v => v.ts.slice(11, 16));
+    const w96 = ref.viertelstunden.map(v => v.w);
+    const tagData = { labels: labels96, datasets: [
+      { label: `Referenz ${kwp} kWp (W)`, data: w96, borderColor: REF,
+        backgroundColor: "rgba(156,163,175,.15)", fill: true, borderWidth: 2, pointRadius: 0, tension: .2 },
+    ]};
+    if (tagChart) tagChart.destroy();
+    tagChart = new Chart($("cTag"), { type: "line", data: tagData,
+      options: { responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false },
+          tooltip: { callbacks: { label: c => `${c.parsed.y} W` } } },
+        scales: { x: { grid: { display: false }, ticks: { autoSkip: true, maxTicksLimit: 12 } },
+          y: { beginAtZero: true, title: { display: true, text: "W" }, grid: { color: "#eee" } } } } });
+
+    // 02/03 — Woche/Monat: E1-Tagesenergie (kWh) + Real-Overlay
+    const heuteISO = vor ? (vor.tage.find(t => t.rolle === "heute") || {}).t || null : null;
+    const vorByT = vor ? Object.fromEntries(vor.tage.map(t => [t.t, t.wh_tag])) : {};
+    const e1ByMD = Object.fromEntries(pyd.tage.map(t => [t.date.slice(5), t.kwh]));
+
+    function fenster(versatz, anzahl) {
+      const basis = heuteISO ? new Date(heuteISO + "T12:00") : new Date(tag + "T12:00");
+      const out = [];
+      for (let i = versatz; i < versatz + anzahl; i++) {
+        const d = new Date(basis); d.setDate(d.getDate() + i);
+        const iso = d.toISOString().slice(0, 10);
+        out.push({ md: iso.slice(5), label: iso.slice(8) + "." + iso.slice(5, 7) + ".",
+                   e1: (e1ByMD[iso.slice(5)] || 0) * kwp,
+                   real: mitReal ? (vorByT[iso] != null ? vorByT[iso] / 1000 : null) : null,
+                   rolle: mitReal && vorByT[iso] != null ? (i < 0 ? "real" : "prognose") : null });
+      }
+      return out;
+    }
+
+    function energieChart(canvasId, fensterDaten) {
+      const datasets = [
+        { label: `E1-Referenz (${kwp} kWp)`, data: fensterDaten.map(f => f.e1),
+          borderColor: REF, borderDash: [6, 4], borderWidth: 2, pointRadius: 2, tension: .2 },
+      ];
+      if (mitReal) {
+        datasets.push({ label: "Real (Rückblick)",
+          data: fensterDaten.map(f => f.rolle === "real" ? f.real : null),
+          borderColor: REAL, backgroundColor: REAL, type: "bar", barPercentage: .6 });
+        datasets.push({ label: "Vorhersage",
+          data: fensterDaten.map(f => f.rolle === "prognose" ? f.real : null),
+          borderColor: PROG, borderDash: [5, 4], backgroundColor: "rgba(74,163,255,.5)",
+          type: "bar", barPercentage: .6 });
+      }
+      return new Chart($(canvasId), { type: "line",
+        data: { labels: fensterDaten.map(f => f.label), datasets },
+        options: { responsive: true, maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { labels: { boxWidth: 12, usePointStyle: true } },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(2)} kWh/Tag` } } },
+          scales: { x: { grid: { display: false } },
+            y: { beginAtZero: true, title: { display: true, text: "kWh/Tag" }, grid: { color: "#eee" } } } } });
+    }
+    if (woChart) woChart.destroy();
+    if (moChart) moChart.destroy();
+    woChart = energieChart("cWoche", fenster(-6, 13));
+    moChart = energieChart("cMonat", fenster(-30, 37));
+
+    $("status").textContent = "ok — " + ref.quelle.split("(")[0];
+  } catch (e) {
+    $("status").textContent = "Fehler: " + e.message;
+  }
+}
+
+$("reload").addEventListener("click", laden);
+$("real").addEventListener("change", laden);
+$("kwp").addEventListener("change", laden);
+$("tag").addEventListener("change", laden);
+laden();
+</script>
+</body>
+</html>

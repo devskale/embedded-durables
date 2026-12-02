@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar-Referenz — Zoom: Jahr → Stunden (lazy)</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
+<style>
+  body{ font-family:-apple-system,"Segoe UI",Roboto,sans-serif; color:#1a1a1a;
+        max-width:1100px; margin:0 auto; padding:24px 16px; background:#f4f4f2 }
+  h1{ font-size:1.35rem; margin:0 0 2px; font-weight:900; letter-spacing:-.02em }
+  .sub{ color:#666; font-size:.85rem; margin-bottom:14px }
+  .ctrl{ display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; margin-bottom:12px;
+         padding:10px 14px; background:#fff; border:1px solid #d8d8d4 }
+  .ctrl label{ font-size:.85rem; display:flex; gap:6px; align-items:center }
+  .ctrl input[type=number]{ width:70px; padding:4px 6px }
+  button{ padding:6px 14px; cursor:pointer; border:1px solid #d8d8d4; background:#fff }
+  button.primary{ background:#111; color:#fff; border-color:#111 }
+  #level{ font-weight:700; font-size:.85rem }
+  #range{ font-variant-numeric:tabular-nums; color:#666; font-size:.85rem }
+  #status{ color:#666; font-size:.8rem }
+  .box{ background:#fff; border:1px solid #d8d8d4; padding:14px }
+  .box canvas{ max-height:440px }
+  .small{ color:#666; font-size:.78rem; margin-top:6px }
+</style>
+</head>
+<body>
+<h1>Solar-Referenz — Zoom: Jahr → Stunden</h1>
+<p class="sub"><b>Lazy Loading:</b> Jahr/Monat = Tagesmittel aus 1 Call (365 Pkt).
+Erst ab Zoom &lt; 7 Tage werden die 15-min-Werte für das Fenster nachgeladen
+(Hysterese 8 d, Fenster-Cache). Real-Overlay: stündlich, 1 gecachter Call.</p>
+
+<div class="ctrl">
+  <label>kWp <input type="number" id="kwp" value="1" min="0.1" step="0.5"></label>
+  <label>Jahr <input type="number" id="jahr" value="2026" min="2026" max="2027" step="1"></label>
+  <label><input type="checkbox" id="real" checked> Real-Overlay</label>
+  <label><input type="checkbox" id="refTMY" checked> TMY-Linie</label>
+  <label><input type="checkbox" id="ref2019"> 2019</label>
+  <label><input type="checkbox" id="ref2020"> 2020</label>
+  <label><input type="checkbox" id="ref2023"> 2023</label>
+  <button id="reload" class="primary">Neu laden</button>
+  <button id="reset">Reset</button>
+  <span id="level">—</span>
+  <span id="range">—</span>
+  <span id="status"></span>
+</div>
+
+<div class="box"><canvas id="chart"></canvas></div>
+<p class="small">Scroll = Zoom · Drag = Schwenken · Reset = ganzes Jahr.
+Y-Achse: <b>W</b> — im Jahr/Monat-Level als Tagesmittel, ab Tag-Level echte 15-min-Leistung.
+Grau: E1-Referenz · Rot/Blau: Real-Rückblick/Vorhersage (wo Daten liegen).</p>
+
+<footer style="color:#666;font-size:.75rem;margin-top:16px">
+  Quelle: APCS synthload E1 via energie-api · Open-Meteo (gecacht) · durables/pv ·
+  API: <span id="apibase"></span>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const REF = "#9ca3af", REAL = "#d43d2a", PROG = "#4aa3ff";
+// API-Basis: gleiche Origin (pi5:8008) oder explizit pi5, wenn lokal am Mac serviert
+const API_BASE = location.port === "8008" ? "" : "http://192.168.0.144:8008";
+$("apibase").textContent = API_BASE || "(gleich wie Seite)";
+
+const SCHWELLE_FEIN = 7 * 86400e3;   // < 7 Tage → 15-min nachladen
+const SCHWELLE_GROB = 8 * 86400e3;   // > 8 Tage → zurück auf Tagesmittel (Hysterese)
+const MS_TAG = 86400e3;
+
+let chart = null, modus = null;              // "daily" | "fein"
+let dailyCache = null;                       // {tsMs[], kWhProKwp[]} — 1 Call pro Jahr/kwp
+let fensterCache = new Map();                // key "von|bis|kwp" → {tsMs[], w[]}
+let realStunden = null;                      // lazy: {tsMs[], w[]}
+let refDaten = { tmy: null, jahre: {} };     // lazy: TMY-Monatslinie + Realjahre
+
+async function jget(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url.split("?")[0] + " → " + r.status);
+  return r.json();
+}
+
+const fmt = ts => new Date(ts).toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" });
+
+async function ladeDaily(kwp, jahr) {
+  const key = `${jahr}|${kwp}`;
+  if (dailyCache && dailyCache.key === key) return dailyCache;
+  const pyd = await jget(`${API_BASE}/api/pyd?year=${jahr}&kategorie=E1&yearly_sum=1000`);
+  const pts = pyd.tage.map(t => {
+    const ms = new Date(t.date + "T12:00:00").getTime();
+    // kWh/Tag → Tagesmittel-W: ×1000/24
+    return { x: ms, y: Math.round(t.kwh * 1000 / 24) };
+  });
+  dailyCache = { key, pts };
+  return dailyCache;
+}
+
+async function ladeFein(vonMs, bisMs, kwp, jahr) {
+  const von = new Date(vonMs).toISOString().slice(0, 10);
+  const bis = new Date(bisMs).toISOString().slice(0, 10);
+  const key = `${von}|${bis}|${kwp}`;
+  if (fensterCache.has(key)) return fensterCache.get(key);
+  const d = await jget(`${API_BASE}/api/solar/referenz/fenster?von=${von}&bis=${bis}&kwp=${kwp}&jahr=${jahr}`);
+  const pts = d.ts.map((t, i) => ({ x: new Date(t).getTime(), y: d.w[i] }));
+  const out = { pts };
+  fensterCache.set(key, out);
+  if (fensterCache.size > 24) fensterCache.delete(fensterCache.keys().next().value); // LRU light
+  return out;
+}
+
+async function ladeReal(kwp) {
+  if (realStunden) return realStunden;
+  const d = await jget(`${API_BASE}/api/solar/stunden?ort=wien&past=30&fwd=7&watt=${kwp * 1000}`)
+              .catch(() => null);
+  if (!d) return null;
+  realStunden = { pts: d.stunden.map(s => ({ x: new Date(s.ts).getTime(), y: s.w })),
+                  bis: new Date(d.stunden[d.stunden.length - 1].ts).getTime() };
+  return realStunden;
+}
+
+const REF_JAHR_FARBE = { 2019: "#6b8fb3", 2020: "#8fb36b", 2023: "#b3936b" };
+
+async function ladeRefTMY(kwp) {
+  if (refDaten.tmy) return refDaten.tmy;
+  const d = await jget(`${API_BASE}/api/solar/referenz/tmy?kwp=${kwp}`).catch(() => null);
+  if (!d) return null;
+  // Monatsmittel → Tageslinien-Stufen über das gewählte Jahr
+  const jahr = parseInt($("jahr").value) || 2026;
+  const pts = [];
+  d.monate.forEach(m => {
+    const start = new Date(jahr, m.monat - 1, 1).getTime();
+    const ende = new Date(jahr, m.monat, 1).getTime();
+    for (let t = start; t < ende; t += MS_TAG) pts.push({ x: t, y: m.w });
+  });
+  refDaten.tmy = pts;
+  return pts;
+}
+
+async function ladeRefJahr(jahr, kwp) {
+  if (refDaten.jahre[jahr]) return refDaten.jahre[jahr];
+  const d = await jget(`${API_BASE}/api/solar/referenz/jahre?kwp=${kwp}`).catch(() => null);
+  if (!d) return null;
+  for (const [q_, pts] of Object.entries(d.jahre)) {
+    // MM-DD speichern (Kalender-Mapping aufs gewählte Jahr passiert beim Bauen)
+    refDaten.jahre[q_.replace("pvgis-", "")] = pts.map(p => {
+      const dte = new Date(p.x);
+      const md = (dte.getMonth() + 1) + "-" + dte.getDate();
+      return { md, y: p.y };
+    }).filter(p => p.md !== "2-29");
+  }
+  return refDaten.jahre[jahr];
+}
+
+function datasetsBauen() {
+  const kwp = parseFloat($("kwp").value) || 1;
+  const sets = [{ label: "E1-Referenz", data: modus === "daily" ? dailyCache.pts
+                        : chart?.data.datasets[0]?.data || [],
+                 borderColor: REF, borderWidth: modus === "fein" ? 1 : 2,
+                 pointRadius: 0, parsing: false, normalized: true, tension: 0 }];
+  if ($("refTMY").checked && refDaten.tmy) {
+    sets.push({ label: "TMY-Langjahresmittel", data: refDaten.tmy,
+                borderColor: "#111", borderDash: [2, 3], borderWidth: 1.5,
+                pointRadius: 0, parsing: false, normalized: true });
+  }
+  const jahrZiel = parseInt($("jahr").value) || 2026;
+  for (const jahr of [2019, 2020, 2023]) {
+    if ($(`ref${jahr}`).checked && refDaten.jahre[jahr]) {
+      const data = refDaten.jahre[jahr].map(p => ({
+        x: new Date(jahrZiel, +p.md.split("-")[0] - 1, +p.md.split("-")[1], 12).getTime(),
+        y: p.y }));
+      sets.push({ label: `PVGIS ${jahr}`, data,
+                  borderColor: REF_JAHR_FARBE[jahr], borderWidth: 1,
+                  pointRadius: 0, parsing: false, normalized: true });
+    }
+  }
+  if ($("real").checked && realStunden) {
+    sets.push({ label: "Real / Vorhersage", data: realStunden.pts,
+                borderColor: REAL, borderWidth: 1.5, pointRadius: 0,
+                parsing: false, normalized: true });
+  }
+  return sets;
+}
+
+function levelName(span) {
+  if (span > 90 * MS_TAG) return "JAHR";
+  if (span > 25 * MS_TAG) return "MONAT";
+  if (span > SCHWELLE_GROB) return "WOCHE";
+  if (modus === "fein") return span > 2 * MS_TAG ? "WOCHE (15-min)" : "TAG → STUNDEN (15-min)";
+  return "WOCHE (Tagesmittel)";
+}
+
+function updateRange() {
+  if (!chart) return;
+  const { min, max } = chart.scales.x;
+  const span = max - min;
+  $("level").textContent = levelName(span) + (modus === "fein" ? " · fein" : " · daily");
+  $("range").textContent = `${fmt(min)} → ${fmt(max)}`;
+  let sum = 0;
+  const ds = chart.data.datasets[0].data;
+  const faktor = modus === "fein" ? 0.25 / 1000 : 24 / 1000;
+  for (const p of ds) if (p.x >= min && p.x <= max) sum += p.y * faktor;
+  $("range").textContent += `  ·  E1: ${sum.toFixed(1)} kWh im Fenster`;
+}
+
+async function adaptiere() {
+  if (!chart) return;
+  const { min, max } = chart.scales.x;
+  const span = max - min;
+
+  // Level-Wechsel mit Hysterese
+  if (modus === "daily" && span < SCHWELLE_FEIN) {
+    $("status").textContent = "lade 15-min-Fenster…";
+    const fen = await ladeFein(min, max, parseFloat($("kwp").value) || 1,
+                               parseInt($("jahr").value) || 2026);
+    modus = "fein";
+    chart.data.datasets[0].data = fen.pts;
+    chart.data.datasets[0].borderWidth = 1;
+    chart.update("none");
+    $("status").textContent = "ok — 15-min-Fenster geladen";
+  } else if (modus === "fein" && span > SCHWELLE_GROB) {
+    modus = "daily";
+    chart.data.datasets[0].data = dailyCache.pts;
+    chart.data.datasets[0].borderWidth = 2;
+    chart.update("none");
+  }
+  // Real-Overlay lazy laden, wenn deutlich reingezoomt
+  if ($("real").checked && !realStunden && span < 92 * MS_TAG && !$("real").dataset.laeuft) {
+    $("real").dataset.laeuft = "1";
+    await ladeReal(parseFloat($("kwp").value) || 1);
+    chart.data.datasets = datasetsBauen();
+    chart.update("none");
+    delete $("real").dataset.laeuft;
+  }
+  // Referenz-Checkboxen lazy nachladen
+  const kwp = parseFloat($("kwp").value) || 1;
+  const refNeeds = [];
+  if ($("refTMY").checked && !refDaten.tmy) refNeeds.push(ladeRefTMY(kwp));
+  for (const jahr of [2019, 2020, 2023])
+    if ($(`ref${jahr}`).checked && !refDaten.jahre[jahr]) refNeeds.push(ladeRefJahr(jahr, kwp));
+  if (refNeeds.length) {
+    await Promise.all(refNeeds);
+    chart.data.datasets = datasetsBauen();
+    chart.update("none");
+  }
+  updateRange();
+}
+
+async function laden() {
+  const urlP = new URLSearchParams(location.search);
+  const refWunsch = (urlP.get("ref") || "").split(",").filter(Boolean);
+  for (const jahr of [2019, 2020, 2023]) $(`ref${jahr}`).checked = refWunsch.includes(String(jahr));
+  if (refWunsch.includes("tmy")) $("refTMY").checked = true;
+  const kwp = parseFloat($("kwp").value) || 1;
+  const jahr = parseInt($("jahr").value) || 2026;
+  $("status").textContent = "lade Jahresreihe…";
+  try {
+    dailyCache = null; realStunden = null; fensterCache.clear(); modus = null;
+    refDaten = { tmy: null, jahre: {} };
+    await ladeDaily(kwp, jahr);
+    modus = "daily";
+    if ($("real").checked) await ladeReal(kwp);
+    if ($("refTMY").checked) await ladeRefTMY(kwp);
+    for (const jahr of [2019, 2020, 2023])
+      if ($(`ref${jahr}`).checked) await ladeRefJahr(jahr, kwp);
+
+    const von = urlP.get("von"), bis = urlP.get("bis");
+
+    if (chart) chart.destroy();
+    chart = new Chart($("chart"), { type: "line",
+      data: { datasets: datasetsBauen() },
+      options: { responsive: true, maintainAspectRatio: false,
+        parsing: false, normalized: true, animation: false,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        scales: { x: { type: "time",
+                 time: { unit: "day",
+                   displayFormats: { hour: "dd.MM. HH'h'", day: "dd.MM.", month: "MMM yy" } },
+                 min: von ? new Date(von) : new Date(jahr, 0, 1).getTime(),
+                 max: bis ? new Date(bis) : new Date(jahr + 1, 0, 1).getTime(),
+                 grid: { display: false } },
+               y: { beginAtZero: true, title: { display: true, text: "Leistung (W)" },
+                    grid: { color: "#eee" } } },
+        plugins: { legend: { labels: { boxWidth: 12, usePointStyle: true } },
+          tooltip: { callbacks: { title: items => fmt(items[0].parsed.x),
+            label: c => `${c.dataset.label}: ${c.parsed.y} W` } },
+          zoom: { limits: { x: { minRange: 60 * 60e3 } },
+            pan: { enabled: true, mode: "x", onPanComplete: adaptiere },
+            zoom: { wheel: { enabled: true, speed: 0.08 }, mode: "x",
+                    pinch: { enabled: true }, onZoomComplete: adaptiere } },
+          decimation: { enabled: true, algorithm: "lttb", samples: 800, threshold: 400 } } } });
+
+    $("status").textContent = "ok v2 — Tagesreihe, 15-min lazy";
+    if (von && bis) { modus = "daily"; await adaptiere(); } else updateRange();
+  } catch (e) {
+    $("status").textContent = "Fehler: " + e.message;
+  }
+}
+
+$("reset").addEventListener("click", () => { chart.resetZoom(); adaptiere(); });
+$("reload").addEventListener("click", laden);
+$("kwp").addEventListener("change", laden);
+$("jahr").addEventListener("change", laden);
+$("real").addEventListener("change", laden);
+$("refTMY").addEventListener("change", async () => {
+  if ($("refTMY").checked && !refDaten.tmy) { $("status").textContent = "lade TMY…"; await ladeRefTMY(parseFloat($("kwp").value) || 1); }
+  chart.data.datasets = datasetsBauen(); chart.update("none"); });
+for (const jahr of [2019, 2020, 2023]) {
+  $(`ref${jahr}`).addEventListener("change", async () => {
+    if ($(`ref${jahr}`).checked && !refDaten.jahre[jahr]) {
+      $("status").textContent = `lade PVGIS ${jahr}…`;
+      await ladeRefJahr(jahr, parseFloat($("kwp").value) || 1);
+    }
+    chart.data.datasets = datasetsBauen(); chart.update("none");
+  });
+}
+laden();
+</script>
+</body>
+</html>

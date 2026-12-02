@@ -1,0 +1,20 @@
+value,footprint,quantity,references
+3V3_OUT,Connector_PinHeader_2.00mm:PinHeader_1x02_P2.00mm_Vertical,1,['J3']
+10uF,Capacitor_SMD:C_0805_2012Metric,2,"['C4', 'C5']"
+4.7uF,Capacitor_SMD:C_0805_2012Metric,2,"['C2', 'C1']"
+BQ25570,Package_DFN_QFN:Texas_RGP0020H_VQFN-20-1EP_4x4mm_P0.5mm_EP2.4x2.4mm_ThermalVias,1,['U1']
+22uH,Inductor_SMD:L_0805_2012Metric,1,['L1']
+10nF,Capacitor_SMD:C_0805_2012Metric,1,['C6']
+4.12M,Resistor_SMD:R_0805_2012Metric,1,['R3']
+LIPO,Connector_PinHeader_2.00mm:PinHeader_1x02_P2.00mm_Vertical,1,['J2']
+7.32M,Resistor_SMD:R_0805_2012Metric,1,['R2']
+0.01uF,Capacitor_SMD:C_0805_2012Metric,1,['C3']
+MCP1700-330,Package_TO_SOT_SMD:SOT-23,1,['U2']
+SOLAR_IN,Connector_PinHeader_2.00mm:PinHeader_1x02_P2.00mm_Vertical,1,['J1']
+5.62M,Resistor_SMD:R_0805_2012Metric,1,['R1']
+6.67M,Resistor_SMD:R_0805_2012Metric,1,['R5']
+2.21M,Resistor_SMD:R_0805_2012Metric,1,['R4']
+# LCSC-Nummern (Beschaffung JLCPCB/Mouser, siehe README + ADR-0001)
+# U1 BQ25570RGT: LCSC C77743 (Mouser 595-BQ25570RGT) — verify vor Bestellung
+# U2 MCP1700-3302E: LCSC C3400 (Mouser 579-MCP1700-3302E)
+# L1 22uH 0805: LCSC C1016 — verify vor Bestellung

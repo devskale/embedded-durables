@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSI-Präsenz — ESP32-C3</title>
+<style>
+  body{font-family:ui-monospace,monospace;background:#111;color:#ddd;margin:0;padding:12px}
+  h1{font-size:15px;margin:0 0 4px}
+  #status{font-size:12px;color:#888;margin-bottom:8px;min-height:15px}
+  .big{display:flex;gap:18px;font-size:13px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
+  .big b{font-size:20px;font-weight:600}
+  #tagname{background:#333;color:#aaa;padding:2px 12px;border-radius:4px;font-size:16px}
+  #tagname.set{background:#2a5;color:#fff}
+  canvas{width:100%;height:300px;background:#1a1a1a;border-radius:6px;cursor:crosshair}
+  #hint{font-size:11px;color:#666;margin:4px 0 10px}
+  #tags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  #tags button{background:#222;color:#ccc;border:1px solid #444;border-radius:6px;padding:6px 14px;font:inherit;cursor:pointer}
+  #tags button.active{background:#2a5;color:#fff;border-color:#2a5}
+  #tags form{display:flex;gap:0}
+  #tags input{background:#1a1a1a;color:#eee;border:1px solid #444;border-radius:6px 0 0 6px;padding:6px 10px;font:inherit;width:140px}
+  #tags form button{border-radius:0 6px 6px 0}
+  #spans{margin-left:auto}
+  #spans button{background:#246;color:#fff;border:none;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+  #spans button.active{background:#48a}
+  #exp button{background:#642;color:#fff;border:none;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>CSI-Präsenz-Detector — ESP32-C3</h1>
+<div id="status">verbinde…</div>
+<div class="big">
+  <div>STATUS <b id="tagname">unbestimmt</b></div>
+  <div>cv_std <b id="v_std">–</b></div>
+  <div>pps <b id="v_pps">–</b></div>
+  <div>BEWEGUNG <b id="motion" class="quiet">–</b></div>
+</div>
+<div id="tags"></div>
+<div id="hint">🖱 Mausrad = zoomen · ziehen = verschieben · Doppelklick = Live</div>
+<canvas id="chart" width="1400" height="300"></canvas>
+<script>
+const TH=0.015;
+const COLORS=['#e74','#ec4','#4cf','#c5e','#5ce','#e77','#7e7','#eee','#a6e','#ee6','#6ee','#aee'];
+let tags=[], label=-1, live=[];
+let hist=[], win={t0:null,t1:null}, followLive=true, loading=false;
+const cv=document.getElementById('chart'), ctx=cv.getContext('2d');
+
+function fmtT(t){
+  const d=new Date(t*1000);
+  const base=d.toTimeString().slice(0,5);
+  return (win.t1-win.t0>86400? d.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit'})+' ':'')+base;
+}
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const t0=win.t0,t1=win.t1;
+  if(!t0||t1<=t0)return;
+  const all=live.concat(hist);
+  all.sort((a,b)=>a.t-b.t);
+  const vis=all.filter(p=>p.t>=t0&&p.t<=t1);
+  const X=t=>(t-t0)/(t1-t0)*cv.width;
+  const sdxs=vis.map(p=>p.sdx!==undefined?p.sdx:p.sd);
+  const max=Math.max(0.03,...sdxs)*1.15;
+  const Y=v=>cv.height-(v/max)*(cv.height-30)-10;
+  // Gitter + Zeitachse
+  ctx.strokeStyle='#333';ctx.fillStyle='#777';ctx.font='11px monospace';ctx.textAlign='center';
+  for(let g=0;g<=4;g++){const y=10+g*((cv.height-30)/4);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cv.width,y);ctx.stroke();}
+  for(let g=1;g<8;g++){
+    const tt=t0+(t1-t0)*g/8, x=cv.width*g/8;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,cv.height);ctx.stroke();
+    ctx.fillText(fmtT(tt),x,cv.height-4);
+  }
+  // Tag-Zonen
+  let z0=null,zl=null;
+  const zone=(a,b,l)=>{if(l>=0&&tags[l]){ctx.fillStyle=COLORS[l%COLORS.length]+'22';ctx.fillRect(X(a),0,X(b)-X(a),cv.height);}};
+  vis.forEach(p=>{const l=p.l??-1;if(zl!==l){if(z0!==null)zone(z0,p.t,zl);z0=p.t;zl=l;}});
+  if(z0!==null)zone(z0,t1,zl);
+  // Schwelle
+  ctx.strokeStyle='#c33';ctx.setLineDash([4,4]);ctx.beginPath();
+  ctx.moveTo(0,Y(TH));ctx.lineTo(cv.width,Y(TH));ctx.stroke();ctx.setLineDash([]);
+  // Kurve: max(sdx,sd) — Bewegungspikes sichtbar
+  if(vis.length){
+    // Downsampling wenn nötig
+    const step=Math.max(1,Math.floor(vis.length/1200));
+    ctx.strokeStyle='#4cf';ctx.lineWidth=2;ctx.beginPath();
+    for(let i=0;i<vis.length;i+=step){
+      const p=vis[i],v=Math.max(p.sdx!==undefined?p.sdx:0,p.sd);
+      const x=X(p.t),y=Y(v);i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.stroke();ctx.lineWidth=1;
+  }
+}
+async function loadHistory(){
+  if(loading)return;loading=true;
+  document.getElementById('status').textContent='lade Historie…';
+  try{
+    const r=await fetch('/history'),txt=await r.text();
+    hist=txt.trim().split('\n').filter(Boolean).map(l=>JSON.parse(l));
+    if(!win.t0&&hist.length){win.t0=hist[0].t;win.t1=hist[hist.length-1].t;}
+  }catch(e){}
+  loading=false;draw();
+}
+async function loadDetail(t0,t1){
+  try{
+    const r=await fetch(`/history?from=${Math.floor(t0)}&to=${Math.ceil(t1)}`),txt=await r.text();
+    const det=txt.trim().split('\n').filter(Boolean).map(l=>JSON.parse(l));
+    if(det.length>1){hist=det;win.t0=t0;win.t1=t1;}
+    draw();
+  }catch(e){}
+}
+function renderTags(){
+  const bar=document.getElementById('tags');bar.innerHTML='';
+  tags.forEach((t,i)=>{
+    const b=document.createElement('button');b.textContent=t;
+    if(i===label)b.className='active';
+    b.style.color=i===label?'#fff':COLORS[i%COLORS.length];
+    b.onclick=()=>fetch('/tag?i='+(i===label?-1:i)).then(()=>{clearTimeout(b._t);b._t=setTimeout(poll,200);});
+    bar.appendChild(b);
+  });
+  const f=document.createElement('form');
+  f.innerHTML='<input placeholder="neuer Tag…" maxlength="24"><button type="submit">＋</button>';
+  f.onsubmit=e=>{e.preventDefault();const n=f.querySelector('input').value.trim();
+    if(n)fetch('/tag?n='+encodeURIComponent(n)).then(()=>{f.querySelector('input').value='';poll();});};
+  bar.appendChild(f);
+  const sp=document.createElement('span');sp.id='spans';
+  [['1h',3600],['6h',21600],['24h',86400],['5d',432000]].forEach(([txt,s])=>{
+    const b=document.createElement('button');b.textContent=txt;
+    b.onclick=()=>{const t1=Math.floor(Date.now()/1000);win={t0:t1-s,t1};followLive=false;
+      loadDetail(win.t0,win.t1);document.querySelectorAll('#spans button').forEach(x=>x.className='');b.className='active';};
+    sp.appendChild(b);
+  });
+  bar.appendChild(sp);
+  const exp=document.createElement('span');exp.id='exp';
+  exp.innerHTML='<button>⬇ Export JSONL</button>';
+  exp.querySelector('button').onclick=()=>{
+    fetch('/history').then(r=>r.text()).then(t=>{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([t],{type:'application/x-ndjson'}));
+      a.download='csi_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.jsonl';a.click();
+    });};
+  bar.appendChild(exp);
+}
+async function poll(){
+  try{
+    const r=await fetch('/data'),j=await r.json();
+    if(JSON.stringify(j.tags)!==JSON.stringify(tags)){tags=j.tags;renderTags();}
+    label=j.label;
+    const last=j.pts[j.pts.length-1];
+    if(last){
+      document.getElementById('v_std').textContent=last[1].toFixed(4);
+      document.getElementById('v_pps').textContent=last[3];
+      const mo=document.getElementById('motion'),moving=last[1]>TH;
+      mo.textContent=moving?'JA':'nein';mo.className=moving?'moving':'quiet';
+      live=j.pts.map(p=>({t:p[0],sd:p[1],l:p[4]}));
+      const nowT=last[0];
+      if(followLive||!win.t0){
+        const span=win.t0?Math.min(Math.max(win.t1-win.t0,60),432000):240;
+        win={t0:nowT-span,t1:nowT+2};
+      }
+    }
+    const tn=document.getElementById('tagname');
+    if(label>=0&&tags[label]){tn.textContent=tags[label];tn.className='set';}
+    else{tn.textContent='unbestimmt';tn.className='';}
+    document.getElementById('status').textContent=
+      (last&&last[3]===0?'⚠ keine Pakete — echo_server laufen lassen! ':'')+
+      'Schwelle '+TH+' · mem '+(j.mem_free/1024).toFixed(0)+' kB · log '+j.log_recs+' recs'+
+      ' · errors '+j.errors+' · drops '+j.dropped+' · NTP '+(j.ntp?'✓':'✗');
+    draw();
+  }catch(e){document.getElementById('status').textContent='Verbindung: '+e;}
+}
+// Zoom / Pan / Reset
+let drag=null;
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=e.deltaY>0?1.35:1/1.35;
+  const rect=cv.getBoundingClientRect();
+  const ct=win.t0+(win.t1-win.t0)*((e.clientX-rect.left)/rect.width);
+  let nt0=ct-(ct-win.t0)/f, nt1=ct+(win.t1-ct)/f;
+  if(nt1-nt0<30){const m=(nt0+nt1)/2;nt0=m-15;nt1=m+15;}
+  if(nt1-nt0>432000){const m=(nt0+nt1)/2;nt0=m-216000;nt1=m+216000;}
+  win={t0:nt0,t1:nt1};followLive=false;
+  if(nt1-nt0<=7200&&nt1-nt0>0)loadDetail(nt0,nt1);
+  draw();
+},{passive:false});
+cv.addEventListener('mousedown',e=>{drag={x:e.clientX,t0:win.t0,t1:win.t1};});
+cv.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  const rect=cv.getBoundingClientRect();
+  const dt=(e.clientX-drag.x)/rect.width*(drag.t1-drag.t0);
+  win={t0:drag.t0-dt,t1:drag.t1-dt};followLive=false;draw();
+});
+cv.addEventListener('mouseup',()=>drag=null);
+cv.addEventListener('mouseleave',()=>drag=null);
+cv.addEventListener('dblclick',()=>{followLive=true;win.t0=null;poll();});
+poll();setInterval(poll,1000);loadHistory();
+</script>
+</body>
+</html>

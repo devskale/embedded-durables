@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bauteile-Lib Schema",
+  "description": "Schema fuer die Komponenten-Bibliothek des Solar-Batteriepack-Projekts.",
+  "type": "object",
+  "required": ["$schema", "meta", "categories", "components"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "meta": {
+      "type": "object",
+      "description": "Metadaten der Lib.",
+      "required": ["updated", "source"],
+      "properties": {
+        "updated": { "type": "string", "description": "Datum der letzten Aktualisierung (YYYY-MM-DD)." },
+        "source": { "type": "string", "description": "Quelle der Daten (Datei/URL)." },
+        "currency": { "type": "string", "description": "Basiswaehrung (z.B. EUR)." },
+        "note": { "type": "string", "description": "Hinweis zu Preis-/Lagerstand-Verlaesslichkeit." }
+      }
+    },
+    "categories": {
+      "type": "object",
+      "description": "Kategorien der Bauteile.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "description": "Liste der Bauteile.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "category"],
+        "properties": {
+          "id": { "type": "string", "description": "Eindeutige ID (slug)." },
+          "name": { "type": "string" },
+          "category": {
+            "type": "string",
+            "enum": ["solar_charger", "solar_panel", "battery", "enclosure", "charger_ic"]
+          },
+          "manufacturer": { "type": "string" },
+          "sku": { "type": ["string", "null"] },
+          "use_case": { "type": "string" },
+          "battery": { "type": ["string", "null"], "description": "Zellentyp/-groesse." },
+          "panel_input_v": {
+            "type": ["array", "null"],
+            "description": "Panel-Eingangsspannung in V (Bereich [min, max]).",
+            "items": { "type": "number" }
+          },
+          "mppt": { "type": "boolean", "description": "Echtes MPPT vorhanden?" },
+          "mppt_type": { "type": ["string", "null"] },
+          "note_mppt": { "type": ["string", "null"] },
+          "output_v": { "type": ["number", "null"], "description": "Ausgangsspannung in V." },
+          "output_a": { "type": ["number", "null"], "description": "Ausgangsstrom in A." },
+          "charge_current_ma": { "type": ["number", "null"], "description": "Ladestrom in mA." },
+          "quiescent_current_ma": {
+            "type": ["number", "null"],
+            "description": "Ruhestrom in mA. K.O.-Kriterium fuer Sleep-Budget. null = nicht geprueft."
+          },
+          "features": { "type": "array", "items": { "type": "string" } },
+          "price_eur": { "type": ["number", "null"] },
+          "price_usd": { "type": ["number", "null"] },
+          "shop": { "type": "string" },
+          "stock": { "type": "string", "description": "Lagerstand (menschlich)." },
+          "stock_date": { "type": "string", "description": "Datum des Lagerstands (YYYY-MM-DD)." },
+          "url": { "type": "string" },
+          "solar_efficiency_pct": { "type": ["number", "null"] },
+          "usb_efficiency_pct": { "type": ["number", "null"] },
+          "boost_efficiency_pct": { "type": ["number", "null"] },
+          "power_w": { "type": ["number", "null"], "description": "Panel-Nennleistung in W." },
+          "voltage": { "type": ["number", "null"], "description": "Panel-Nennspannung in V (typisch)." },
+          "current_ma": { "type": ["number", "null"], "description": "Panel-Strom bei Peak Power in mA." },
+          "lcsc": { "type": ["string", "null"], "description": "LCSC-Part-Nummer (JLCPCB)." },
+          "mpn": { "type": ["string", "null"], "description": "Manufacturer Part Number." },
+          "chip": { "type": ["string", "null"], "description": "Charger-IC / Chip-Typ (z.B. CN3791, BQ25185)." },
+          "source": { "type": ["string", "null"], "description": "Datenquelle der Preis-/Lagerstand-Angabe (z.B. JLCPCB, Mouser, DigiKey, Shop)." },
+          "packages": { "type": ["string", "null"], "description": "Gehaeuse/Package (z.B. SSOP-10, WSON-10)." },
+          "dimensions": {
+            "type": ["object", "null"],
+            "description": "Abmessungen in mm (L x B x H).",
+            "properties": {
+              "l_mm": { "type": ["number", "null"] },
+              "w_mm": { "type": ["number", "null"] },
+              "h_mm": { "type": ["number", "null"] }
+            }
+          },
+          "note": { "type": "string", "description": "Freitext-Hinweis (Gotchas, Einschraenkungen)." }
+        }
+      }
+    }
+  }
+}

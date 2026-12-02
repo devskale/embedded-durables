@@ -1,0 +1,13 @@
+{
+  "board": "/Users/johannwaldherr/code/embeddings/esp32s/kicad-projects/solar-charger-mini.kicad_pcb",
+  "timestamp": "2026-11-12T21:32:19",
+  "total_violations": 0,
+  "violation_counts": {},
+  "severity_counts": {
+    "error": 0,
+    "warning": 0,
+    "info": 0
+  },
+  "category_counts": {},
+  "violations": []
+}
