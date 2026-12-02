@@ -70,11 +70,16 @@ Board 76 × 31 mm, Panel auf Deckel. Benötigt: STEP, IP-Klasse klären
 
 ## #3 Firmware — Node-Integration ertrag()-Modul (Prio: mittel)
 
-`schaetzung.py:ertrag()` ist die eine Physik-Kette — Firmware soll sie
-nachbilden (MicroPython-Port) für lokale Schätzung ohne API.
+> **Umgesetzt (2025-12):** [`fw/app/ertrag_mp.py`](fw/app/ertrag_mp.py) —
+MicroPython-Port des η-Kerns (`leistung`, `tages_energie`) + smart-v2-Entscheidung
+(`entscheidung()`: Erwartung vs. Bedarf → normal/sparmodus/nachholmodus, Degrade-Pfad
+bei fehlendem Forecast). Läuft unverändert auf CPython — Selftest ist Verify-Gate 2b,
+Cross-Check gegen `schaetzung.py` identisch. Offen: Deployment auf echtem Node +
+Power-Budget-Messung.
 
-- [ ] MicroPython-Port + Selftest identisch zu Python-Referenz
+- [x] MicroPython-Port + Selftest identisch zu Python-Referenz
 - [ ] Power-Budget-Messung: was kostet der Port?
+- [ ] Integration in Node-Wake-Zyklus (mit Gateway-Broadcast, ADR-0003)
 
 ## #4 CI — DRC-Gate ohne KiCad (Prio: mittel)
 

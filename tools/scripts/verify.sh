@@ -23,6 +23,13 @@ else
   fail "PV-Modell: selftest fehlgeschlagen (läuft: python3 sw/pv/schaetzung.py --selftest)"
 fi
 
+# --- Gate 2b: Firmware-ertrag()-Port (identisch zur CPython-Referenz) ---
+if python3 "$ROOT/fw/app/ertrag_mp.py" >/dev/null 2>&1; then
+  pass "FW-Modul: ertrag_mp.py selftest (MicroPython-Port)"
+else
+  fail "FW-Modul: ertrag_mp.py selftest fehlgeschlagen"
+fi
+
 # --- Gate 3: DRC-Ergebnisse der Boards ---
 for drc in pcb/*/drc_violations.json; do
   [ -e "$drc" ] || continue
